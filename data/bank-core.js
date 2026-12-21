@@ -3,6 +3,11 @@ window.QUESTION_BANK = {
   meta: {
     name: "低压电工作业理论题库",
     shortName: "电工证刷题",
+    appName: "电工证刷题",
+    moduleName: "电工",
+    icon: "⚡",
+    subtitle: "低压电工作业 · 理论题库",
+    slogan: "坚持刷题，稳步拿证！",
     version: "1.0.0",
     updated: "2026-12-21",
     notice:

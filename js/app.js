@@ -1,24 +1,71 @@
 /* =========================================================
- * 电工证刷题 —— 单页应用主逻辑（无依赖，数据保存在浏览器本机）
+ * 考证刷题 —— 单页应用主逻辑（无依赖，数据保存在浏览器本机）
+ * 支持多模块：电工（dg，原电工证题库）/ 建材（jc，建筑材料与检测课程题库）
  * ========================================================= */
 (function () {
   "use strict";
 
-  var BANK = window.QUESTION_BANK || { meta: {}, categories: [], questions: [] };
-  var QUESTIONS = BANK.questions;
+  /* ---------------- 模块注册 ---------------- */
+  var MODULE_ORDER = [];
+  var MODULES = {};
+  function registerModule(key, bank, extra) {
+    if (!bank) return;
+    MODULES[key] = {
+      key: key,
+      meta: bank.meta || {},
+      categories: bank.categories || [],
+      questions: bank.questions || [],
+      knowledge: (extra && extra.knowledge) || null,
+      storageKey: key === "dg" ? "dgz_state_v1" : key + "_state_v1"
+    };
+    MODULE_ORDER.push(key);
+  }
+  registerModule("dg", window.QUESTION_BANK);
+  registerModule("jc", window.JIANCAI_BANK, { knowledge: window.JIANCAI_KNOWLEDGE || null });
+
+  var MODULE_STORE_KEY = "dgz_module_v1";
+  var MK = MODULE_ORDER[0] || "dg";
+  var MOD = null;
+  var BANK = null;          /* 当前模块（meta / categories / questions / knowledge） */
+  var QUESTIONS = [];
   var QMAP = {};
   var CATMAP = {};
-  QUESTIONS.forEach(function (q) { QMAP[q.id] = q; });
-  BANK.categories.forEach(function (c) { CATMAP[c.id] = c; });
-
   var STORAGE_KEY = "dgz_state_v1";
+  var ST = null;
   var LETTERS = ["A", "B", "C", "D", "E", "F"];
-  var EXAMS = [
+  var DEFAULT_EXAMS = [
     { count: 20, minutes: 15, name: "快速自测", desc: "20 题 · 15 分钟 · 适合碎片时间" },
     { count: 50, minutes: 40, name: "标准模拟", desc: "50 题 · 40 分钟 · 考前常规训练", tag: "推荐" },
     { count: 100, minutes: 90, name: "全真模拟", desc: "100 题 · 90 分钟 · 完整体验考试节奏" }
   ];
   var PASS_SCORE = 80;
+  var SUBJECTIVE = { fill: 1, short: 1, calc: 1 };   /* 主观题：填空 / 简答 / 计算，采用“查看参考答案 + 自评” */
+  var examSetupCount = 50;
+
+  function examPresets() {
+    return (BANK && BANK.meta && BANK.meta.exams && BANK.meta.exams.length) ? BANK.meta.exams : DEFAULT_EXAMS;
+  }
+  function applyModule(key) {
+    MK = MODULES[key] ? key : (MODULE_ORDER[0] || "dg");
+    MOD = MODULES[MK];
+    BANK = MOD;
+    QUESTIONS = MOD.questions;
+    QMAP = {};
+    CATMAP = {};
+    QUESTIONS.forEach(function (q) { QMAP[q.id] = q; });
+    MOD.categories.forEach(function (c) { CATMAP[c.id] = c; });
+    STORAGE_KEY = MOD.storageKey;
+    ST = loadState();
+    try { localStorage.setItem(MODULE_STORE_KEY, MK); } catch (e) { /* 忽略 */ }
+    var presets = examPresets();
+    examSetupCount = (presets[1] || presets[0] || { count: 50 }).count;
+    try { document.title = (MOD.meta.appName || MOD.meta.shortName || "刷题") + " · " + (MOD.meta.name || ""); } catch (e) { /* 忽略 */ }
+  }
+  var initialMod = (function () {
+    try { return localStorage.getItem(MODULE_STORE_KEY) || ""; } catch (e) { return ""; }
+  })();
+  if (!MODULES[initialMod]) initialMod = MODULE_ORDER[0] || "dg";
+  applyModule(initialMod);
 
   /* ---------------- 图标 ---------------- */
   function svg(inner, extra) {
@@ -58,7 +105,6 @@
       return d;
     } catch (e) { return defaultState(); }
   }
-  var ST = loadState();
   function save() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(ST)); } catch (e) { /* 存储不可用时静默失败 */ }
   }
@@ -91,9 +137,32 @@
     }
     return a;
   }
-  function getOptions(q) { return q.type === "judge" ? ["正确", "错误"] : q.options; }
-  function getAnswer(q) { return q.type === "judge" ? [q.answer ? 0 : 1] : q.answer; }
-  function typeLabel(t) { return t === "judge" ? "判断" : t === "single" ? "单选" : "多选"; }
+  function getOptions(q) {
+    if (q.type === "judge") return ["正确", "错误"];
+    if (SUBJECTIVE[q.type]) return [];
+    return q.options || [];
+  }
+  function getAnswer(q) {
+    if (q.type === "judge") return [q.answer ? 0 : 1];
+    if (SUBJECTIVE[q.type]) return [];
+    return q.answer || [];
+  }
+  function typeLabel(t) {
+    return { judge: "判断", single: "单选", multi: "多选", fill: "填空", short: "简答", calc: "计算" }[t] || "题目";
+  }
+  function refAnswerText(q) { return q.refAnswer || q.analysis || "见解析"; }
+  function objectivePool() {
+    return QUESTIONS.filter(function (q) { return q.type === "judge" || q.type === "single"; });
+  }
+  function typesSummary() {
+    return ["judge", "single", "multi", "fill", "short", "calc"].filter(function (tp) { return countByType(tp) > 0; })
+      .map(function (tp) { return typeLabel(tp) + " " + countByType(tp) + " 题"; }).join(" · ");
+  }
+  function countKnowledge() {
+    var n = 0, kd = MOD.knowledge || {};
+    for (var k in kd) n += (kd[k] && kd[k].length) || 0;
+    return n;
+  }
   function catName(id) { return (CATMAP[id] && CATMAP[id].name) || "未分类"; }
   function sameSet(a, b) {
     if (a.length !== b.length) return false;
@@ -101,6 +170,7 @@
     return x === y;
   }
   function answerText(q, idxs) {
+    if (SUBJECTIVE[q.type]) return refAnswerText(q);
     if (!idxs || !idxs.length) return "未作答";
     var opts = getOptions(q);
     if (q.type === "judge") return idxs[0] === 0 ? "正确（√）" : "错误（×）";
@@ -162,7 +232,6 @@
   /* ---------------- 练习会话 ---------------- */
   var session = null;
   var timerId = null;
-  var examSetupCount = 50;
 
   function stopTimer() { if (timerId) { clearInterval(timerId); timerId = null; } }
   function startTimer() {
@@ -204,9 +273,10 @@
     closeSheet();
     var app = document.getElementById("app");
     var route = parseHash();
-    var known = { home: 1, chapters: 1, wrong: 1, stats: 1, practice: 1, "exam-setup": 1 };
+    var known = { home: 1, chapters: 1, wrong: 1, stats: 1, practice: 1, "exam-setup": 1, knowledge: 1 };
     if (!known[route]) { location.hash = "#/home"; return; }
     if (route === "practice" && !session) { location.hash = "#/home"; return; }
+    if (route === "knowledge" && !MOD.knowledge) { location.hash = "#/home"; return; }
     if (route !== "practice" && session) {
       if (session.mode === "exam" && !session.result) toast("已放弃本次考试");
       session = null;
@@ -217,6 +287,7 @@
     else if (route === "wrong") html = viewWrong();
     else if (route === "stats") html = viewStats();
     else if (route === "exam-setup") html = viewExamSetup();
+    else if (route === "knowledge") html = viewKnowledge();
     else html = viewPractice();
     app.innerHTML = html;
     if (keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -245,18 +316,43 @@
       (badge ? '<span class="mode-card__badge">' + badge + "</span>" : "") + "</button>";
   }
 
+  /* ---------------- 模块切换 ---------------- */
+  function moduleTabs() {
+    if (MODULE_ORDER.length < 2) return "";
+    return '<div class="mod-tabs">' + MODULE_ORDER.map(function (k) {
+      var m = MODULES[k];
+      return '<button class="mod-tab' + (k === MK ? " is-active" : "") + '" data-action="switch-module" data-mod="' + k + '">' +
+        '<span class="mod-tab__ico">' + esc(m.meta.icon || "📘") + '</span>' +
+        '<span class="mod-tab__txt"><b>' + esc(m.meta.moduleName || m.meta.shortName || k) + '</b><small>' + m.questions.length + ' 题</small></span>' +
+      '</button>';
+    }).join("") + '</div>';
+  }
+
+  function switchModule(key) {
+    if (!MODULES[key] || key === MK) return;
+    stopTimer();
+    closeSheet();
+    session = null;
+    applyModule(key);
+    goRoute("#/home");
+  }
+
   /* ---------------- 首页 ---------------- */
   function viewHome() {
     var t = totals();
     var unseen = Math.max(0, QUESTIONS.length - t.seen);
     var td = ST.daily[dateKey()] || { t: 0, r: 0 };
     var tdAcc = td.t ? Math.round(td.r / td.t * 100) : 0;
+    var meta = BANK.meta || {};
+    var appName = meta.appName || meta.shortName || "刷题";
+    var heroSub = (meta.subtitle || meta.name || "") + " · 共 " + QUESTIONS.length + " 题";
+    var slogan = meta.slogan || "坚持刷题，稳步提分！";
     return '' +
       '<div class="hero">' +
         '<div class="hero__brand">' +
-          '<div class="hero__logo">⚡</div>' +
-          '<div><div class="hero__name">电工证刷题</div><div class="hero__sub">低压电工作业 · 理论题库 · 共 ' + QUESTIONS.length + ' 题</div></div>' +
-          '<span class="hero__chip">v' + esc(BANK.meta.version || "1.0") + '</span>' +
+          '<div class="hero__logo">' + esc(meta.icon || "⚡") + '</div>' +
+          '<div><div class="hero__name">' + esc(appName) + '</div><div class="hero__sub">' + esc(heroSub) + '</div></div>' +
+          '<span class="hero__chip">v' + esc(meta.version || "1.0") + '</span>' +
         '</div>' +
         '<div class="hero__stats">' +
           '<div class="hero-stat"><b>' + t.seen + '</b><span>已练题目</span></div>' +
@@ -266,7 +362,8 @@
         '</div>' +
       '</div>' +
       '<div class="page">' +
-        '<div class="today-strip"><span class="dot"></span><span>今日已练 <b>' + td.t + '</b> 题，答对 <b>' + td.r + '</b> 题' + (td.t ? '，正确率 <b>' + tdAcc + '%</b>' : '') + '。坚持刷题，稳步拿证！</span></div>' +
+        moduleTabs() +
+        '<div class="today-strip"><span class="dot"></span><span>今日已练 <b>' + td.t + '</b> 题，答对 <b>' + td.r + '</b> 题' + (td.t ? '，正确率 <b>' + tdAcc + '%</b>' : '') + '。' + esc(slogan) + '</span></div>' +
 
         '<div class="section-title">开始练习 <small>题目可反复刷 · 记录自动保存</small></div>' +
         '<div class="grid2">' +
@@ -275,12 +372,17 @@
         '</div>' +
         '<div class="grid2" style="margin-top:12px">' +
           modeCard(ICON.clock, "orange", "模拟考试", "从真题型中随机抽题 · 限时 · 80 分合格", 'data-href="#/exam-setup"', "") +
-          modeCard(ICON.book, "green", "章节练习", "9 大考点分类突破，哪里薄弱练哪里", 'data-href="#/chapters"', "") +
+          modeCard(ICON.book, "green", "章节练习", BANK.categories.length + " 大考点分类突破，哪里薄弱练哪里", 'data-href="#/chapters"', "") +
         '</div>' +
         '<div class="grid2" style="margin-top:12px">' +
           modeCard(ICON.clipX, "red", "错题本", "答错自动收录 · 重做答对后移出", 'data-href="#/wrong"', t.wrong ? (t.wrong > 99 ? "99+" : t.wrong) : "") +
           modeCard(ICON.heart, "", "收藏夹", "已收藏 " + t.fav + " 题，随时专项复习", 'data-action="start-fav"', "") +
         '</div>' +
+        (MOD.knowledge
+          ? '<div class="grid2" style="margin-top:12px">' +
+              modeCard(ICON.book, "purple", "知识点速记", "按章节整理 " + countKnowledge() + " 条核心知识点，考前速览", 'data-href="#/knowledge" style="grid-column:1/-1"', "") +
+            '</div>'
+          : '') +
 
         '<div class="section-title">按范围刷题 <small>点击直达</small></div>' +
         '<div class="chips">' +
@@ -291,12 +393,31 @@
         '</div>' +
 
         '<div class="notice">' +
-          '<b>题库说明：</b>' + esc(BANK.meta.notice || "") + '<br/>' +
-          '更新日期：' + esc(BANK.meta.updated || "") + ' ｜ 题型：判断 ' + countByType("judge") + ' 题 · 单选 ' + countByType("single") + ' 题 · 多选 ' + countByType("multi") + ' 题' +
-          '<div style="margin-top:6px;text-align:right"><button class="link-btn danger" data-action="reset-all">重置全部学习数据</button></div>' +
+          '<b>题库说明：</b>' + esc(meta.notice || "") + '<br/>' +
+          '更新日期：' + esc(meta.updated || "") + ' ｜ 题型：' + typesSummary() +
+          '<div style="margin-top:6px;text-align:right"><button class="link-btn danger" data-action="reset-all">重置本模块学习数据</button></div>' +
         '</div>' +
       '</div>' +
       tabbar("home");
+  }
+
+  /* ---------------- 知识点速记（建材等带 knowledge 的模块） ---------------- */
+  function viewKnowledge() {
+    if (!MOD.knowledge) { location.hash = "#/home"; return ""; }
+    var body = MOD.categories.map(function (c, idx) {
+      var pts = MOD.knowledge[c.id] || [];
+      if (!pts.length) return "";
+      var items = pts.map(function (p, i) {
+        return '<div class="kn-item"><div class="kn-item__t"><span class="kn-item__num">' + (i + 1) + '</span>' + esc(p.t) + '</div><div class="kn-item__c">' + esc(p.c) + '</div></div>';
+      }).join("");
+      return '<div class="section-title">' + pad2(idx + 1) + ' · ' + esc(c.name) + ' <small>' + pts.length + ' 条</small></div>' +
+        '<div class="card kn-card">' + items + '</div>';
+    }).join("");
+    return topbar("知识点速记", "#/home", '<span class="topbar__text">共 ' + countKnowledge() + ' 条</span>') +
+      '<div class="page">' +
+        '<div class="notice" style="margin-bottom:4px"><b>说明：</b>' + esc(MOD.meta.name) + ' 按课程章节整理的核心知识点，与题库分类一一对应；建议先过一遍知识点，再用“章节练习”逐章巩固。</div>' +
+        body +
+      '</div>' + tabbar("");
   }
 
   /* ---------------- 章节 ---------------- */
@@ -449,8 +570,8 @@
 
   /* ---------------- 模拟考试设置 ---------------- */
   function viewExamSetup() {
-    var poolN = QUESTIONS.filter(function (q) { return q.type !== "multi"; }).length;
-    var opts = EXAMS.map(function (e) {
+    var poolN = objectivePool().length;
+    var opts = examPresets().map(function (e) {
       var sel = examSetupCount === e.count;
       return '<button class="exam-option' + (sel ? " is-sel" : "") + '" data-action="select-exam" data-count="' + e.count + '">' +
         '<span class="exam-option__radio"></span>' +
@@ -478,11 +599,12 @@
   /* ---------------- 练习 / 考试页面 ---------------- */
   function feedbackHTML(q, pick) {
     var ok = !!pick.ok;
-    var ansText = answerText(q, getAnswer(q));
+    var subj = !!SUBJECTIVE[q.type];
+    var ansText = subj ? refAnswerText(q) : answerText(q, getAnswer(q));
     return '<div class="feedback ' + (ok ? "ok" : "bad") + '">' +
       '<div class="feedback__title">' + (ok ? ICON.checkCircle + "回答正确" : ICON.xCircle + "回答错误") + '</div>' +
-      '<div class="feedback__ans">正确答案：' + esc(ansText) + '</div>' +
-      '<div class="feedback__analysis"><b>解析：</b>' + esc(q.analysis) + '</div>' +
+      '<div class="feedback__ans">' + (subj ? "参考答案：" : "正确答案：") + esc(ansText) + '</div>' +
+      '<div class="feedback__analysis"><b>解析：</b>' + esc(q.analysis || "见参考答案。") + '</div>' +
       (pick.note ? '<div class="feedback__note">' + esc(pick.note) + '</div>' : "") +
       '</div>';
   }
@@ -496,10 +618,11 @@
     var q = QMAP[s.list[s.idx]];
     var pick = s.picks[s.idx];
     var answered = !!(pick && typeof pick.ok === "boolean");
-    var sel = pick ? pick.sel : [];
+    var sel = pick && pick.sel ? pick.sel : [];
     var opts = getOptions(q);
     var ans = getAnswer(q);
     var isExam = s.mode === "exam";
+    var isSubj = !!SUBJECTIVE[q.type];
     var rec = getRec(q.id);
     var isFav = !!(rec && rec.fav);
 
@@ -523,6 +646,31 @@
     var multiBtn = showMultiConfirm
       ? '<button class="btn btn--primary btn--block" style="margin-top:14px" data-action="confirm-multi"' + (sel.length ? "" : " disabled") + '>确认答案（已选 ' + sel.length + ' 项）</button>'
       : "";
+
+    /* 主观题（填空 / 简答 / 计算）：输入（填空）→ 查看参考答案 → 自评对错 */
+    var subjHtml = "";
+    if (isSubj && !isExam) {
+      if (answered) {
+        subjHtml = "";
+      } else if (pick && pick.revealed) {
+        subjHtml = '<div class="subj-box">' +
+          '<div class="subj-box__label">参考答案</div>' +
+          '<div class="subj-box__text">' + esc(refAnswerText(q)) + '</div>' +
+          (pick.text ? '<div class="subj-box__mine">你的作答：' + esc(pick.text) + '</div>' : '') +
+          '<div class="subj-box__tip">请对照参考答案如实自评：</div>' +
+          '<div class="subj-actions">' +
+            '<button class="btn btn--primary" data-action="self-grade" data-ok="1">✓ 我答对了</button>' +
+            '<button class="btn btn--danger" data-action="self-grade" data-ok="0">✗ 我答错了</button>' +
+          '</div>' +
+        '</div>';
+      } else {
+        subjHtml = '<div class="subj-box">' +
+          (q.type === "fill" ? '<textarea id="subj-input" class="subj-input" rows="2" placeholder="在此写下你的答案（选填），提交后对照参考答案"></textarea>' : '') +
+          '<div class="subj-box__tip">本题为主观题（' + typeLabel(q.type) + '），请先独立作答，再查看参考答案并如实自评。</div>' +
+          '<button class="btn btn--primary btn--block" style="margin-top:10px" data-action="reveal-answer">查看参考答案</button>' +
+        '</div>';
+      }
+    }
     var fb = answered ? feedbackHTML(q, pick) : "";
 
     var answeredCount = 0;
@@ -552,8 +700,7 @@
         '</div>' +
         '<div class="q-card">' +
           '<div class="q-stem">' + esc(q.stem) + '</div>' +
-          '<div class="opts">' + optsHtml + '</div>' +
-          multiBtn +
+          (isSubj ? subjHtml : '<div class="opts">' + optsHtml + '</div>' + multiBtn) +
           fb +
         '</div>' +
       '</div></div>' +
@@ -737,9 +884,10 @@
 
   function startExam(count) {
     var cfg = null;
-    for (var i = 0; i < EXAMS.length; i++) if (EXAMS[i].count === count) cfg = EXAMS[i];
-    if (!cfg) cfg = EXAMS[1];
-    var pool = QUESTIONS.filter(function (q) { return q.type !== "multi"; }).map(function (q) { return q.id; });
+    var presets = examPresets();
+    for (var i = 0; i < presets.length; i++) if (presets[i].count === count) cfg = presets[i];
+    if (!cfg) cfg = presets[1] || presets[0] || DEFAULT_EXAMS[1];
+    var pool = objectivePool().map(function (q) { return q.id; });
     var ids = shuffle(pool).slice(0, Math.min(cfg.count, pool.length));
     var now = Date.now();
     startPractice("exam", "模拟考试 · " + ids.length + " 题", ids, 0, {
@@ -780,16 +928,9 @@
     submitAnswer(p.sel);
   }
 
-  function submitAnswer(sel) {
-    var s = session;
-    if (!s || s.mode === "exam" || s.finished) return;
-    var idx = s.idx;
-    var q = QMAP[s.list[idx]];
-    if (s.picks[idx] && typeof s.picks[idx].ok === "boolean") return;
-    var ok = sameSet(sel, getAnswer(q));
+  /* 记录一次作答结果（练习、考试、主观题自评通用），返回提示语 */
+  function recordOutcome(q, ok, mode) {
     var note = "";
-    s.picks[idx] = { sel: sel.slice(), ok: ok, note: "" };
-
     var r = ensureRec(q.id);
     r.s = (r.s || 0) + 1;
     if (ok) r.r = (r.r || 0) + 1; else r.w = (r.w || 0) + 1;
@@ -801,13 +942,61 @@
     if (!ok) {
       var w = ST.wrong[q.id] || (ST.wrong[q.id] = { n: 0, t: 0 });
       w.n++; w.t = Date.now();
-    } else if (s.mode === "wrong") {
-      if (ST.wrong[q.id]) {
-        delete ST.wrong[q.id];
-        note = "答对了，已从错题本移出";
-        s.picks[idx].note = note;
-      }
+    } else if (mode === "wrong" && ST.wrong[q.id]) {
+      delete ST.wrong[q.id];
+      note = "答对了，已从错题本移出";
     }
+    return note;
+  }
+
+  function submitAnswer(sel) {
+    var s = session;
+    if (!s || s.mode === "exam" || s.finished) return;
+    var idx = s.idx;
+    var q = QMAP[s.list[idx]];
+    if (s.picks[idx] && typeof s.picks[idx].ok === "boolean") return;
+    var ok = sameSet(sel, getAnswer(q));
+    var note = recordOutcome(q, ok, s.mode);
+    s.picks[idx] = { sel: sel.slice(), ok: ok, note: note };
+    save();
+    render(true);
+    var fb = document.querySelector(".feedback");
+    if (fb && fb.scrollIntoView) {
+      try { fb.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) { fb.scrollIntoView(false); }
+    }
+  }
+
+  /* 主观题：查看参考答案 */
+  function revealAnswer() {
+    var s = session;
+    if (!s || s.finished || s.result) return;
+    var q = QMAP[s.list[s.idx]];
+    if (!SUBJECTIVE[q.type]) return;
+    var existing = s.picks[s.idx];
+    if (existing && (existing.revealed || typeof existing.ok === "boolean")) return;
+    var inp = document.getElementById("subj-input");
+    var text = inp ? String(inp.value || "").trim() : "";
+    s.picks[s.idx] = { revealed: true, text: text };
+    render(true);
+    var box = document.querySelector(".subj-box");
+    if (box && box.scrollIntoView) {
+      try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) { box.scrollIntoView(false); }
+    }
+  }
+
+  /* 主观题：自评对错 */
+  function selfGrade(ok) {
+    var s = session;
+    if (!s || s.mode === "exam" || s.finished || s.result) return;
+    var idx = s.idx;
+    var q = QMAP[s.list[idx]];
+    if (!SUBJECTIVE[q.type]) return;
+    var existing = s.picks[idx];
+    if (!existing || !existing.revealed || typeof existing.ok === "boolean") return;
+    var note = recordOutcome(q, !!ok, s.mode);
+    existing.ok = !!ok;
+    existing.sel = [];
+    existing.note = note;
     save();
     render(true);
     var fb = document.querySelector(".feedback");
@@ -927,10 +1116,10 @@
   }
 
   function resetAll() {
-    askConfirm("确定重置全部学习数据吗？错题本、收藏、答题记录和考试成绩都将清空，且无法恢复。", "确认重置", function () {
+    askConfirm("确定重置「" + (MOD.meta.moduleName || MOD.meta.shortName || "当前模块") + "」的全部学习数据吗？错题本、收藏、答题记录和考试成绩都将清空，且无法恢复。", "确认重置", function () {
       ST = defaultState();
       save();
-      toast("已重置全部学习数据");
+      toast("已重置本模块学习数据");
       render();
     });
   }
@@ -970,6 +1159,9 @@
       case "modal-cancel-mask": if (e.target === el) closeSheet(); break;
       case "pick": onPick(Number(el.dataset.i)); break;
       case "confirm-multi": onConfirmMulti(); break;
+      case "reveal-answer": revealAnswer(); break;
+      case "self-grade": selfGrade(el.dataset.ok === "1"); break;
+      case "switch-module": switchModule(el.dataset.mod); break;
       case "prev": if (session && session.idx > 0) { session.idx--; render(); } break;
       case "next": nextQ(); break;
       case "sheet": openSheet(); break;

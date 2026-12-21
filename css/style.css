@@ -659,3 +659,106 @@ a.tab.is-active { color: var(--primary); }
   body { padding: 0; }
   .app { min-height: 100vh; }
 }
+
+/* ============ 多模块（电工 / 建材） ============ */
+.mod-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  margin-top: 2px;
+}
+.mod-tab {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(24, 32, 58, 0.04);
+  transition: border-color 0.15s, background 0.15s, transform 0.1s;
+}
+.mod-tab:active { transform: scale(0.98); }
+.mod-tab__ico {
+  width: 34px; height: 34px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 10px;
+  background: #eef0f6;
+  font-size: 20px; line-height: 1;
+}
+.mod-tab__txt { display: flex; flex-direction: column; min-width: 0; }
+.mod-tab__txt b { font-size: 14.5px; font-weight: 750; line-height: 1.3; }
+.mod-tab__txt small { font-size: 11.5px; color: var(--text-3); }
+.mod-tab.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 4px 14px rgba(26, 86, 240, 0.14);
+}
+.mod-tab.is-active .mod-tab__ico { background: #fff; }
+.mod-tab.is-active .mod-tab__txt b { color: var(--primary); }
+.mod-tab.is-active .mod-tab__txt small { color: var(--primary); opacity: 0.8; }
+
+/* ============ 知识点速记 ============ */
+.kn-card { padding: 4px 14px; }
+.kn-item { padding: 11px 0; border-bottom: 1px solid var(--line); }
+.kn-item:last-child { border-bottom: none; }
+.kn-item__t {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 14.5px; font-weight: 700; line-height: 1.55; color: var(--text);
+}
+.kn-item__num {
+  flex: none; min-width: 22px; height: 22px; padding: 0 5px;
+  display: inline-grid; place-items: center;
+  margin-top: 1px;
+  border-radius: 7px;
+  background: #f1ebff; color: #6d38d6;
+  font-size: 11.5px; font-weight: 750; font-variant-numeric: tabular-nums;
+}
+.kn-item__c { margin: 4px 0 0 30px; font-size: 13px; line-height: 1.75; color: var(--text-2); white-space: pre-line; }
+
+/* ============ 主观题（填空 / 简答 / 计算） ============ */
+.tag.fill { background: var(--warn-soft); color: #b45309; }
+.tag.short { background: #e6f7f4; color: #0f766e; }
+.tag.calc { background: #fde8f1; color: #be185d; }
+
+.subj-box {
+  margin-top: 16px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: #f7f9fc;
+  border: 1px dashed #d7ddeb;
+  animation: rise 0.18s ease;
+}
+.subj-box__label { font-size: 12px; font-weight: 700; color: var(--text-3); letter-spacing: 0.5px; }
+.subj-box__text {
+  margin-top: 4px;
+  font-size: 14.5px; line-height: 1.75; color: var(--text);
+  white-space: pre-line;
+  word-break: break-word;
+}
+.subj-box__mine {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  font-size: 13.5px; line-height: 1.65; color: var(--text-2);
+  white-space: pre-line;
+  word-break: break-word;
+}
+.subj-box__tip { margin-top: 10px; font-size: 12.5px; line-height: 1.6; color: var(--text-3); }
+.subj-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.subj-actions .btn { height: 44px; font-size: 14.5px; }
+.subj-input {
+  display: block; width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid #dfe4f0;
+  background: #fff;
+  font-family: inherit; font-size: 14.5px; line-height: 1.6; color: var(--text);
+  resize: vertical; outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.subj-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(26, 86, 240, 0.12); }
+
+.feedback__ans { white-space: pre-line; }
+.q-stem { white-space: pre-line; }
+.wrong-item__detail dd { white-space: pre-line; }
