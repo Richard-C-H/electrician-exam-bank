@@ -1,6 +1,6 @@
 /* =========================================================
  * 考证刷题 —— 单页应用主逻辑（无依赖，数据保存在浏览器本机）
- * 支持多模块：电工（dg，原电工证题库）/ 建材（jc，建筑材料与检测课程题库）
+ * 支持多模块：电工（dg，低压电工作业题库）/ 建材（jc，建筑材料与检测课程题库）/ 轨修（gx，铁路轨道构造与施工课程题库）
  * ========================================================= */
 (function () {
   "use strict";
@@ -22,6 +22,7 @@
   }
   registerModule("dg", window.QUESTION_BANK);
   registerModule("jc", window.JIANCAI_BANK, { knowledge: window.JIANCAI_KNOWLEDGE || null });
+  registerModule("gx", window.GUIXIU_BANK, { knowledge: window.GUIXIU_KNOWLEDGE || null });
 
   var MODULE_STORE_KEY = "dgz_module_v1";
   var MK = MODULE_ORDER[0] || "dg";
@@ -401,7 +402,7 @@
       tabbar("home");
   }
 
-  /* ---------------- 知识点速记（建材等带 knowledge 的模块） ---------------- */
+  /* ---------------- 知识点速记（建材、轨修等带 knowledge 的模块） ---------------- */
   function viewKnowledge() {
     if (!MOD.knowledge) { location.hash = "#/home"; return ""; }
     var body = MOD.categories.map(function (c, idx) {

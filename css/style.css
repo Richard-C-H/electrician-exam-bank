@@ -1,4 +1,4 @@
-/* ============ 电工证刷题 —— 样式 ============ */
+/* ============ 考证刷题 —— 样式 ============ */
 :root {
   --primary: #1a56f0;
   --primary-dark: #0f3fc4;
@@ -660,9 +660,9 @@ a.tab.is-active { color: var(--primary); }
   .app { min-height: 100vh; }
 }
 
-/* ============ 多模块（电工 / 建材） ============ */
+/* ============ 多模块（电工 / 建材 / 轨修） ============ */
 .mod-tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 10px;
   margin-top: 2px;
 }
 .mod-tab {
