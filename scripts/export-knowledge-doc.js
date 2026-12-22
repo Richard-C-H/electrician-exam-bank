@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 生成《建筑材料与检测》知识点速记 Markdown（数据源：data/jiancai-core.js + jiancai-1~3.js + jiancai-knowledge.js）
+/* 生成《建筑材料与检测》知识点速记 Markdown（数据源：data/jiancai-core.js + jiancai-1~4.js + jiancai-knowledge.js）
  * 用法：node scripts/export-knowledge-doc.js
  */
 const fs = require("fs");
@@ -7,7 +7,7 @@ const path = require("path");
 
 const root = path.resolve(__dirname, "..");
 global.window = {};
-["jiancai-core.js", "jiancai-1.js", "jiancai-2.js", "jiancai-3.js", "jiancai-knowledge.js"].forEach((f) => {
+["jiancai-core.js", "jiancai-1.js", "jiancai-2.js", "jiancai-3.js", "jiancai-4.js", "jiancai-knowledge.js"].forEach((f) => {
   require(path.join(root, "data", f));
 });
 

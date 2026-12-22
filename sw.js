@@ -1,5 +1,5 @@
 /* Service Worker：离线缓存（更新题库或页面后请修改 VERSION） */
-const VERSION = "dgz-v1.1.0";
+const VERSION = "dgz-v1.2.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const ASSETS = [
   "./data/jiancai-1.js",
   "./data/jiancai-2.js",
   "./data/jiancai-3.js",
+  "./data/jiancai-4.js",
   "./data/jiancai-knowledge.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
